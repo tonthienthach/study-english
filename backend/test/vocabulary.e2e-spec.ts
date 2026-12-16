@@ -39,3 +39,16 @@ describe('POST /words (e2e)', () => {
       .expect(400);
   });
 });
+
+describe('GET /words without auth configured (e2e)', () => {
+  it('returns the words created in dev mode', async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+    await request(app.getHttpServer()).post('/words').send({ term: 'dog', meaning: 'chó' }).expect(201);
+    const res = await request(app.getHttpServer()).get('/words').expect(200);
+    expect(res.body.map((w: { term: string }) => w.term)).toEqual(['dog']);
+    await app.close();
+  });
+});

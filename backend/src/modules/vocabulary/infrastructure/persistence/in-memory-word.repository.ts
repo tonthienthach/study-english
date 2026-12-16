@@ -9,7 +9,7 @@ export class InMemoryWordRepository implements WordRepositoryPort {
     this.store.set(word.id, word);
   }
 
-  async findAll(): Promise<Word[]> {
-    return [...this.store.values()];
+  async findByOwner(ownerId: string): Promise<Word[]> {
+    return [...this.store.values()].filter((w) => w.ownerId === ownerId);
   }
 }

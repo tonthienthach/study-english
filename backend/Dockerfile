@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && npm prune --omit=dev
+# Generates src/generated/prisma (git-ignored) before compiling
+RUN npx prisma generate && npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim AS runtime
 # ffmpeg converts uploaded audio to 16 kHz mono WAV (AUDIO_CONVERTER=ffmpeg)

@@ -1,4 +1,6 @@
-import { Body, Controller, Inject, Post, UseFilters } from '@nestjs/common';
+import { Body, Controller, Inject, Post, UseFilters, UseGuards } from '@nestjs/common';
+import { AuthGuard } from '../../../../shared/auth/auth.guard.js';
+import { UserThrottlerGuard } from '../../../../shared/auth/user-throttler.guard.js';
 import { AssessmentExceptionFilter } from './assessment-exception.filter.js';
 import {
   ASSESS_PRONUNCIATION_USE_CASE,
@@ -8,6 +10,8 @@ import { AssessPronunciationDto } from './dto/assess-pronunciation.dto.js';
 
 @Controller('assessments')
 @UseFilters(AssessmentExceptionFilter)
+// Order matters: authenticate first so the rate limit is keyed by user, not just IP.
+@UseGuards(AuthGuard, UserThrottlerGuard)
 export class AssessmentController {
   constructor(
     @Inject(ASSESS_PRONUNCIATION_USE_CASE)

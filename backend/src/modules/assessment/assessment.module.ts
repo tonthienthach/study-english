@@ -19,9 +19,13 @@ import {
 import { AssessPronunciationUseCase } from './application/use-cases/assess-pronunciation.use-case.js';
 import { InMemoryAssessmentRepository } from './infrastructure/persistence/in-memory-assessment.repository.js';
 import { FakeSpeechAssessmentAdapter } from './infrastructure/speech/fake-speech-assessment.adapter.js';
+import { PRISMA, type PrismaService } from '../../shared/infrastructure/persistence/prisma.service.js';
+import { PrismaAssessmentRepository } from './infrastructure/persistence/prisma-assessment.repository.js';
+import { AuthModule } from '../../shared/auth/auth.module.js';
 import { AssessmentController } from './presentation/http/assessment.controller.js';
 
 @Module({
+  imports: [AuthModule],
   controllers: [AssessmentController],
   providers: [
     {
@@ -41,7 +45,14 @@ import { AssessmentController } from './presentation/http/assessment.controller.
       },
       inject: [ConfigService],
     },
-    { provide: ASSESSMENT_REPOSITORY, useClass: InMemoryAssessmentRepository },
+    {
+      provide: ASSESSMENT_REPOSITORY,
+      useFactory: (prisma: PrismaService | null): AssessmentRepositoryPort =>
+        prisma
+          ? new PrismaAssessmentRepository(prisma)
+          : new InMemoryAssessmentRepository(),
+      inject: [PRISMA],
+    },
     {
       provide: AUDIO_CONVERTER,
       useFactory: (config: ConfigService): AudioConverterPort =>

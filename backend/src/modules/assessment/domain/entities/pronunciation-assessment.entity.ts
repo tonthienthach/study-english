@@ -54,6 +54,27 @@ export class PronunciationAssessment extends Entity {
     );
   }
 
+  /** Rebuild a persisted assessment without recomputing anything. */
+  static restore(props: {
+    id: string;
+    referenceText: string;
+    locale: string;
+    scores: AssessmentScores;
+    overall: Score;
+    words: WordResult[];
+    createdAt: Date;
+  }): PronunciationAssessment {
+    return new PronunciationAssessment(
+      props.id,
+      props.referenceText,
+      props.locale,
+      props.scores,
+      props.overall,
+      props.words,
+      props.createdAt,
+    );
+  }
+
   weakestWords(limit = 3): WordResult[] {
     return [...this.words]
       .sort((a, b) => a.score.value - b.score.value)
