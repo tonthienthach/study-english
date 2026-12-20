@@ -6,6 +6,8 @@ Frontend: Cloudflare Workers (OpenNext). Backend: Docker on an Oracle Cloud Alwa
 1. Create an Always Free VM (Ubuntu). Note its public IP and add your SSH public key.
 2. In the OCI console, open ingress TCP 80 and 443 in the VCN security list.
 3. Point a DNS record `api.<your-domain>` to the VM IP. (Caddy needs a real domain for HTTPS.)
+   No domain? Use the free wildcard DNS sslip.io: for IP `1.2.3.4` set `API_DOMAIN=api.1-2-3-4.sslip.io` (no signup; Caddy gets a
+   Let's Encrypt cert for it). Then `API_URL` = `https://api.1-2-3-4.sslip.io`. Reserve the IP in OCI so it does not change.
 4. On the VM: `bash setup-vm.sh` (copy it up first), then log out and in.
 5. Create `/opt/study-english/.env` from `deploy/oracle/.env.example`.
 6. GitHub repo secrets: `ORACLE_HOST`, `ORACLE_USER` (e.g. `ubuntu`), `ORACLE_SSH_KEY` (private key).
