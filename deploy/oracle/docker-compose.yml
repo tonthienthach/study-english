@@ -1,7 +1,9 @@
 services:
   backend:
-    image: ghcr.io/tonthienthach/study-english-backend:latest
+    image: ghcr.io/tonthienthach/study-english-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # Long enough to finish a recording that is being scored (ffmpeg 15 s + engine 20 s).
+    stop_grace_period: 40s
     env_file: .env
     expose:
       - "3000"

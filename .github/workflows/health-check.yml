@@ -1,0 +1,26 @@
+name: Health check
+
+# Fails (GitHub then emails the repo owner) when the API or its database is down.
+# The database query also keeps a free Supabase project from being paused after a week without use.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Nothing to check until the API is deployed.
+    if: vars.API_URL != ''
+    steps:
+      - name: GET /health/ready
+        run: |
+          body=$(curl -fsS --retry 5 --retry-delay 15 --retry-all-errors --max-time 20 "${API_URL%/}/health/ready")
+          echo "$body"
+          # "not-configured" means the API is running in memory and losing data.
+          echo "$body" | grep -q '"database":"up"'
+        env:
+          API_URL: ${{ vars.API_URL }}

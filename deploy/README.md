@@ -29,7 +29,9 @@ Common rules for both:
 - Do not append `?sslmode=` (or `channel_binding=`) to the URL: the app enables TLS itself and `pg` would let the URL override it.
   Neon's copied string ends with `?sslmode=require&channel_binding=require`; delete that suffix.
 - `DATABASE_URL` goes in the VM's `.env` (runtime). `DIRECT_URL` is used by `prisma migrate deploy`; the workflow reads it from
-  the GitHub secret `DIRECT_URL` (the old name `SUPABASE_DIRECT_URL` still works). Migrations are skipped while neither secret exists.
+  the GitHub secret `DIRECT_URL` (the old name `SUPABASE_DIRECT_URL` still works). The deploy stops while neither secret exists, unless the repo variable `SKIP_MIGRATIONS=true` says there is no database.
+- The app verifies the server certificate (public CAs plus the bundled Supabase root, valid until April 2031). For another provider
+  with a private CA, `DATABASE_SSL=no-verify` encrypts without checking. This covers the API; `prisma migrate` has its own TLS handling.
 - Without `DATABASE_URL` the API still starts but keeps data in memory only.
 - Free tiers have small storage (~0.5 GB). Keep audio out of the database (store files in object storage such as Cloudflare R2).
 
@@ -38,7 +40,7 @@ Common rules for both:
 2. Project > Connect > **Session pooler** string (port 5432, IPv4-compatible). The direct host is IPv6-only on the free plan and
    will not work from the Oracle VM.
 3. Use that string for both `DATABASE_URL` (VM `.env`) and the `DIRECT_URL` secret.
-4. Ping `/health/ready` on a schedule so the project does not pause, and export data you care about.
+4. `.github/workflows/health-check.yml` queries the database every 6 hours so the project does not pause. Export data you care about.
 
 ### Option B: Neon
 1. Create a Neon project (pick the region closest to the VM). Create/choose the database and role.
@@ -56,6 +58,11 @@ Create the new database, run `prisma migrate deploy` against its direct URL, cop
 (`pg_dump` / `pg_restore`), then update `DATABASE_URL` in the VM `.env` and the `DIRECT_URL` secret and redeploy.
 No code change is required.
 
+### Supabase Data API
+Supabase can serve every table in `public` to anyone holding the anon key, which is public. The migrations therefore enable
+row level security on all tables, with no policies. The backend is unaffected because it connects as the table owner: run the
+migrations and the app with the same database role. This app never uses the Data API, so also turn it off in the project's API settings.
+
 Health endpoints: `GET /health` (liveness, used by Docker) and `GET /health/ready` (also checks the database).
 
 ### Auth and rate limit
@@ -63,6 +70,12 @@ Health endpoints: `GET /health` (liveness, used by Docker) and `GET /health/read
 (project URL, verified via JWKS) or `SUPABASE_JWT_SECRET` (legacy HS256) is set. With `SPEECH_ASSESSMENT_PROVIDER=azure`
 the API refuses to start without one of them. Limit: `RATE_LIMIT_MAX` requests per `RATE_LIMIT_WINDOW_SECONDS`
 per user (per IP if anonymous); counters are in memory, so run a single backend instance.
+On top of that `ASSESSMENT_DAILY_LIMIT` (default 100, 0 = off) caps calls to the speech engine per user in any 24 hours, counted in the database.
+Anyone can sign up more than once, so also set a budget alert on the Azure subscription.
+
+### Rollback
+Each deploy writes `IMAGE_TAG=<commit sha>` to the VM's `.env`. To go back, set it to an earlier commit and run
+`docker compose up -d` in `/opt/study-english` (images are kept for a week). Migrations are not rolled back.
 
 ## 2. Frontend on Cloudflare
 1. GitHub repo variable `API_URL` = your API URL (e.g. `https://api.<your-domain>`). It is inlined at build time
@@ -79,8 +92,8 @@ per user (per IP if anonymous); counters are in memory, so run a single backend 
 Set `CORS_ORIGIN` in the VM's `.env` to the frontend origin(s), comma-separated. When unset, browsers
 cannot call the API cross-origin.
 
-## Known audit findings (not fixed on purpose)
-`npm audit` reports issues whose only offered fix is `--force`, which would downgrade packages:
-- backend `multer` (via `@nestjs/platform-express`): DoS in `fileFilter`. The API has no file-upload route
-  (audio is sent as base64 JSON), so the vulnerable path is not used. Revisit when Nest ships a patched release.
-- frontend `glob`/`undici`: inside build tooling (`@opennextjs/cloudflare`, `wrangler`), not in the deployed bundle.
+## Known audit findings (2026-12-29)
+`npm audit fix` has been applied to both apps. What is left only offers breaking changes:
+- backend `effect` and `mysql2`, via the `prisma` CLI: used for migrations, not by the running API. Goes away with Prisma 8.
+- backend `undici` and `tmp`, via development tools (`@nestjs/mau`, `@nestjs/cli`): not in the Docker image.
+- frontend `terser`, via `@opennextjs/cloudflare`: build tooling, not in the deployed bundle.

@@ -10,17 +10,21 @@ mindmap
     Hiện có
       Backend NestJS hexagonal
         assessment: chấm phát âm
-        vocabulary: tạo từ
+        vocabulary: tạo từ, ôn từ
         Adapter Azure / Fake
         ffmpeg → WAV 16k mono
       Frontend Next.js
-        trang mẫu
+        luyện phát âm, lịch sử
+        từ vựng, ôn từ
       Deploy
         Oracle VM + Caddy
         Cloudflare Workers
         GitHub Actions
     P0 Chặn chạy thật
-      Commit phần deploy lên main
+      ✓ Commit phần deploy
+      ✓ Đọc đúng điểm Azure REST
+      ✓ RLS cho mọi bảng
+      ✓ Hạn mức chấm 24 giờ
       ✓ Body limit 10MB
       ✓ Health endpoint + healthcheck
       ✓ Auth JWT Supabase + rate limit
@@ -31,11 +35,12 @@ mindmap
       Supabase Postgres
         ✓ model Word, Assessment
         ✓ migration trong CI
-        kiểm chứng trên DB thật
+        ✓ kiểm chứng trên Postgres 17
       identity
         đăng ký / đăng nhập
         guest mode
-      Tag image theo SHA
+      ✓ Tag image theo SHA
+      ✓ CI cho pull request
       Logging + lỗi tập trung
     P2 Frontend MVP
       ✓ Ghi âm trình duyệt MediaRecorder
@@ -47,11 +52,13 @@ mindmap
       Gọi API từ NEXT_PUBLIC_API_URL
     P3 Tính năng học
       practice
-        lịch sử bản ghi
+        ✓ lịch sử bài chấm
+        nghe lại bản ghi
         RecordingStoragePort
       vocabulary đầy đủ
-        list / sửa / xoá
-        ôn tập lặp lại SRS
+        ✓ list
+        sửa / xoá
+        ✓ ôn tập lặp lại SRS
       Phân tích kỹ năng
         fluency
         intonation
@@ -65,7 +72,7 @@ mindmap
       Engine chấm tự host thay Azure
     Vận hành
       Backup DB
-      Giám sát
+      ✓ Kiểm tra sức khoẻ mỗi 6 giờ
       Rollback
       Chi phí Azure
 ```
@@ -91,18 +98,19 @@ flowchart TD
 
 ## 3. Checklist bước tiếp theo (gợi ý làm ngay)
 
-- [ ] Commit và push phần deploy; xác nhận hai workflow xanh.
+- [ ] Push lên `main`; xác nhận hai workflow xanh.
+- [ ] Chạy test Azure thật (xem `backend/README.md`) trước khi đặt `SPEECH_ASSESSMENT_PROVIDER=azure`.
 - [ ] Tạo VM Oracle, DNS `api.<domain>`, `.env` trên VM, secrets/variable trên GitHub.
 - [x] `GET /health`, `/health/ready`, healthcheck trong compose, body limit 10 MB.
-- [x] Chọn Supabase; model Prisma + adapter + migration đã viết (chưa chạy trên DB thật).
-- [ ] Tạo project Supabase, chạy `TEST_DATABASE_URL=... npm run test:e2e` để kiểm chứng adapter.
-- [x] Frontend: đăng nhập, ghi âm → chấm điểm, từ vựng.
+- [x] Chọn Supabase; model Prisma + adapter + migration đã chạy đạt trên Postgres 17.
+- [ ] Tạo project Supabase, chạy `prisma migrate deploy`, kiểm tra anon key không đọc được bảng nào.
+- [x] Frontend: đăng nhập, ghi âm → chấm điểm, lịch sử, từ vựng, ôn từ.
 - [ ] Thử end-to-end với Supabase thật + micro thật (Chrome và Safari/iOS).
 
 ## 4. Quyết định còn mở
 | Câu hỏi | Lựa chọn |
 |---|---|
 | DB chạy ở đâu | **Đã chọn Supabase** (Neon là phương án thay) |
-| Xác thực | Tự làm (email + JWT) / Clerk / Google OAuth |
+| Xác thực | **Đã chọn Supabase Auth** (email + mật khẩu); còn mở: Google OAuth, guest mode |
 | Engine chấm lâu dài | Giữ Azure / model mã nguồn mở tự host (cần VM mạnh hơn) |
 | Gửi audio | Giữ base64 JSON / chuyển multipart (tránh phình 33%, nhưng đụng cảnh báo `multer`) |
