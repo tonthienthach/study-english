@@ -19,6 +19,21 @@ export function PracticeClient() {
   const [result, setResult] = useState<Assessment | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // A recording and its score belong to one sentence: drop both when the sentence changes.
+  function changeText(next: string) {
+    if (next === text) return;
+    setText(next);
+    clear();
+    setResult(null);
+    setError(null);
+  }
+
+  function record() {
+    setResult(null);
+    setError(null);
+    void start();
+  }
+
   async function submit() {
     if (!recording) return;
     setBusy(true);
@@ -51,7 +66,8 @@ export function PracticeClient() {
           rows={2}
           className="rounded border border-zinc-300 bg-transparent px-3 py-2 text-lg dark:border-zinc-700"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          maxLength={500}
+          onChange={(e) => changeText(e.target.value)}
           disabled={isRecording || busy}
         />
         <div className="flex flex-wrap gap-2">
@@ -60,7 +76,7 @@ export function PracticeClient() {
               key={s}
               type="button"
               className="rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
-              onClick={() => setText(s)}
+              onClick={() => changeText(s)}
               disabled={isRecording || busy}
             >
               {s}
@@ -76,7 +92,7 @@ export function PracticeClient() {
           </button>
         ) : (
           <button
-            onClick={start}
+            onClick={record}
             disabled={busy}
             className="rounded bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
           >

@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, createWord, listWords, type VocabWord } from "@/lib/api";
-
-const message = (e: unknown) => (e instanceof ApiError ? e.message : "Có lỗi xảy ra, thử lại sau.");
+import { createWord, listWords, WORDS_PAGE_SIZE, type VocabWord } from "@/lib/api";
+import { errorMessage as message } from "@/lib/use-load";
 
 export function WordsClient() {
   const [words, setWords] = useState<VocabWord[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [term, setTerm] = useState("");
   const [meaning, setMeaning] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,7 +15,11 @@ export function WordsClient() {
   useEffect(() => {
     let cancelled = false;
     listWords().then(
-      (w) => !cancelled && setWords(w),
+      (page) => {
+        if (cancelled) return;
+        setWords(page);
+        setHasMore(page.length === WORDS_PAGE_SIZE);
+      },
       (e) => {
         if (cancelled) return;
         setError(message(e));
@@ -27,13 +31,27 @@ export function WordsClient() {
     };
   }, []);
 
+  async function loadMore() {
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await listWords(words?.at(-1)?.id);
+      setWords((prev) => [...(prev ?? []), ...page]);
+      setHasMore(page.length === WORDS_PAGE_SIZE);
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function add(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const created = await createWord({ term: term.trim(), meaning: meaning.trim() });
-      setWords((prev) => [...(prev ?? []), created]);
+      setWords((prev) => [created, ...(prev ?? [])]);
       setTerm("");
       setMeaning("");
     } catch (err) {
@@ -50,6 +68,7 @@ export function WordsClient() {
           required
           aria-label="Từ"
           placeholder="Từ (English)"
+          maxLength={100}
           className="min-w-0 flex-1 rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
@@ -58,12 +77,13 @@ export function WordsClient() {
           required
           aria-label="Nghĩa"
           placeholder="Nghĩa"
+          maxLength={500}
           className="min-w-0 flex-1 rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
           value={meaning}
           onChange={(e) => setMeaning(e.target.value)}
         />
         <button
-          disabled={busy || !term.trim() || !meaning.trim()}
+          disabled={busy || words === null || !term.trim() || !meaning.trim()}
           className="rounded bg-foreground px-4 py-2 font-medium text-background disabled:opacity-50"
         >
           Thêm
@@ -83,6 +103,15 @@ export function WordsClient() {
             </li>
           ))}
         </ul>
+      )}
+      {hasMore && (
+        <button
+          onClick={loadMore}
+          disabled={busy}
+          className="self-center rounded border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
+        >
+          Xem thêm
+        </button>
       )}
     </div>
   );
