@@ -1,16 +1,24 @@
-import { ArgumentsHost, BadRequestException, Catch, ExceptionFilter } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpStatus } from '@nestjs/common';
 import type { Response } from 'express';
+import { DuplicateWordError } from '../../domain/errors/duplicate-word.error.js';
 import { InvalidWordError } from '../../domain/errors/invalid-word.error.js';
+import { WordNotFoundError } from '../../domain/errors/word-not-found.error.js';
 
-/** Maps client-caused domain errors to HTTP 400. */
-@Catch(InvalidWordError)
+const RESPONSES = new Map<unknown, { status: HttpStatus; code: string }>([
+  [InvalidWordError, { status: HttpStatus.BAD_REQUEST, code: 'INVALID_WORD' }],
+  [WordNotFoundError, { status: HttpStatus.NOT_FOUND, code: 'WORD_NOT_FOUND' }],
+  [DuplicateWordError, { status: HttpStatus.CONFLICT, code: 'DUPLICATE_WORD' }],
+]);
+
+/** Maps the module's domain errors to HTTP. */
+@Catch(InvalidWordError, WordNotFoundError, DuplicateWordError)
 export class VocabularyExceptionFilter implements ExceptionFilter {
-  catch(error: InvalidWordError, host: ArgumentsHost): void {
-    const exception = new BadRequestException(error.message);
+  catch(error: Error, host: ArgumentsHost): void {
+    const { status, code } = RESPONSES.get(error.constructor)!;
     host
       .switchToHttp()
       .getResponse<Response>()
-      .status(exception.getStatus())
-      .json(exception.getResponse());
+      .status(status)
+      .json({ statusCode: status, code, message: error.message });
   }
 }

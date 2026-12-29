@@ -1,0 +1,3 @@
+
+# Real VM env (secrets)
+deploy/oracle/.env

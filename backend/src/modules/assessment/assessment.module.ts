@@ -9,6 +9,14 @@ import { PassthroughAudioConverter } from './infrastructure/audio/passthrough-au
 import { AzureSpeechAssessmentAdapter } from './infrastructure/speech/azure-speech-assessment.adapter.js';
 import { ASSESS_PRONUNCIATION_USE_CASE } from './application/ports/in/assess-pronunciation.port.js';
 import {
+  ASSESSMENT_QUOTA,
+  type AssessmentQuotaPort,
+} from './application/ports/out/assessment-quota.port.js';
+import { InMemoryAssessmentQuota } from './infrastructure/persistence/in-memory-assessment-quota.js';
+import { PrismaAssessmentQuota } from './infrastructure/persistence/prisma-assessment-quota.js';
+import { LIST_ASSESSMENTS_USE_CASE } from './application/ports/in/list-assessments.port.js';
+import { ListAssessmentsUseCase } from './application/use-cases/list-assessments.use-case.js';
+import {
   ASSESSMENT_REPOSITORY,
   type AssessmentRepositoryPort,
 } from './application/ports/out/assessment.repository.port.js';
@@ -19,6 +27,8 @@ import {
 import { AssessPronunciationUseCase } from './application/use-cases/assess-pronunciation.use-case.js';
 import { InMemoryAssessmentRepository } from './infrastructure/persistence/in-memory-assessment.repository.js';
 import { FakeSpeechAssessmentAdapter } from './infrastructure/speech/fake-speech-assessment.adapter.js';
+import { nonNegativeNumber } from '../../shared/config/non-negative-number.js';
+import { MAX_AUDIO_SECONDS } from './domain/wav-duration.js';
 import { PRISMA, type PrismaService } from '../../shared/infrastructure/persistence/prisma.service.js';
 import { PrismaAssessmentRepository } from './infrastructure/persistence/prisma-assessment.repository.js';
 import { AuthModule } from '../../shared/auth/auth.module.js';
@@ -54,12 +64,26 @@ import { AssessmentController } from './presentation/http/assessment.controller.
       inject: [PRISMA],
     },
     {
+      provide: ASSESSMENT_QUOTA,
+      useFactory: (prisma: PrismaService | null): AssessmentQuotaPort =>
+        prisma ? new PrismaAssessmentQuota(prisma) : new InMemoryAssessmentQuota(),
+      inject: [PRISMA],
+    },
+    {
       provide: AUDIO_CONVERTER,
       useFactory: (config: ConfigService): AudioConverterPort =>
         config.get('AUDIO_CONVERTER') === 'ffmpeg'
-          ? new FfmpegAudioConverter(config.get<string>('FFMPEG_PATH') ?? 'ffmpeg')
+          ? new FfmpegAudioConverter(config.get<string>('FFMPEG_PATH') || 'ffmpeg', undefined, {
+              // One second over the limit is enough to know the clip is too long.
+              maxOutputSeconds: MAX_AUDIO_SECONDS + 1,
+            })
           : new PassthroughAudioConverter(),
       inject: [ConfigService],
+    },
+    {
+      provide: LIST_ASSESSMENTS_USE_CASE,
+      useFactory: (repo: AssessmentRepositoryPort) => new ListAssessmentsUseCase(repo),
+      inject: [ASSESSMENT_REPOSITORY],
     },
     {
       provide: ASSESS_PRONUNCIATION_USE_CASE,
@@ -67,8 +91,23 @@ import { AssessmentController } from './presentation/http/assessment.controller.
         s: SpeechAssessmentPort,
         r: AssessmentRepositoryPort,
         c: AudioConverterPort,
-      ) => new AssessPronunciationUseCase(s, r, c),
-      inject: [SPEECH_ASSESSMENT, ASSESSMENT_REPOSITORY, AUDIO_CONVERTER],
+        q: AssessmentQuotaPort,
+        config: ConfigService,
+      ) =>
+        new AssessPronunciationUseCase(
+          s,
+          r,
+          c,
+          q,
+          nonNegativeNumber(config, 'ASSESSMENT_DAILY_LIMIT', 100),
+        ),
+      inject: [
+        SPEECH_ASSESSMENT,
+        ASSESSMENT_REPOSITORY,
+        AUDIO_CONVERTER,
+        ASSESSMENT_QUOTA,
+        ConfigService,
+      ],
     },
   ],
 })

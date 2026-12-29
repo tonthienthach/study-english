@@ -14,8 +14,25 @@ model Word {
   ownerId   String   @default("anonymous") @map("owner_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  /// Leitner box for spaced repetition, 0 = not remembered yet
+  box       Int      @default(0)
+  dueAt     DateTime @default(now()) @map("due_at") @db.Timestamptz(6)
+
   @@index([ownerId, createdAt])
+  /// Hash of term + meaning; null only for rows that duplicated another when the rule was added
+  dedupeKey String?  @map("dedupe_key")
+
+  @@unique([ownerId, dedupeKey])
+  @@index([ownerId, dueAt])
   @@map("words")
+}
+
+/// Calls to the paid speech engine in the last 24 hours, to enforce ASSESSMENT_DAILY_LIMIT
+model AssessmentQuota {
+  ownerId String     @id @map("owner_id")
+  calls   DateTime[] @db.Timestamptz(6)
+
+  @@map("assessment_quotas")
 }
 
 model PronunciationAssessment {
@@ -28,7 +45,9 @@ model PronunciationAssessment {
   overall       Float
   /// [{ word, score, phonemes: [{ phoneme, score }] }]
   words         Json
+  ownerId       String   @default("anonymous") @map("owner_id")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@index([ownerId, createdAt])
   @@map("pronunciation_assessments")
 }

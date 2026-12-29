@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { nonNegativeNumber } from '../config/non-negative-number.js';
 import { AuthGuard } from './auth.guard.js';
 import { AUTH_VERIFIER, SupabaseJwtVerifier, type TokenVerifier } from './jwt-verifier.js';
 import { UserThrottlerGuard } from './user-throttler.guard.js';
@@ -12,8 +13,8 @@ import { UserThrottlerGuard } from './user-throttler.guard.js';
       useFactory: (config: ConfigService) => ({
         throttlers: [
           {
-            ttl: Number(config.get('RATE_LIMIT_WINDOW_SECONDS') ?? 60) * 1000,
-            limit: Number(config.get('RATE_LIMIT_MAX') ?? 10),
+            ttl: nonNegativeNumber(config, 'RATE_LIMIT_WINDOW_SECONDS', 60) * 1000,
+            limit: nonNegativeNumber(config, 'RATE_LIMIT_MAX', 10),
           },
         ],
       }),
