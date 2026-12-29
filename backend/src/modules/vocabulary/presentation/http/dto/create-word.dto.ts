@@ -1,11 +1,9 @@
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsCleanText } from '../../../../../shared/http/is-clean-text.decorator.js';
 
 export class CreateWordDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsCleanText(100)
   term!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsCleanText(500)
   meaning!: string;
 }

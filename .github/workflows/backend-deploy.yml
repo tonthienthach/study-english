@@ -7,11 +7,21 @@ on:
       - "backend/**"
       - "deploy/oracle/**"
       - ".github/workflows/backend-deploy.yml"
+  # Pull requests run the test job only.
+  pull_request:
+    paths:
+      - "backend/**"
+      - "deploy/oracle/**"
+      - ".github/workflows/backend-deploy.yml"
   workflow_dispatch:
+
+# Deploys queue up instead of overlapping; a new push to a PR replaces the running check.
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   test:
@@ -19,6 +29,19 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway database of this job. DIRECT_URL is what prisma.config.ts reads first.
+      DIRECT_URL: postgresql://postgres:test@localhost:5432/postgres
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
+      TEST_FFMPEG: ffmpeg
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,11 +52,18 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx tsc --noEmit
+      - run: npm run lint
       - run: npm test
+      - name: Apply migrations and check that they match schema.prisma
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run test:e2e
 
   migrate:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,17 +77,27 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - name: Apply Prisma migrations
-        # DIRECT_URL = Supabase *session pooler* string (port 5432) or Neon *direct* string. Skipped until the secret exists.
+        # DIRECT_URL = Supabase *session pooler* string (port 5432) or Neon *direct* string. Without it the deploy stops,
+        # because the new code could meet an old schema. Repo variable SKIP_MIGRATIONS=true = no database on purpose.
         # Secret is DIRECT_URL; SUPABASE_DIRECT_URL is kept as a fallback for existing setups.
         run: |
-          if [ -z "$DIRECT_URL" ]; then echo "DIRECT_URL secret not set - skipping migrations"; exit 0; fi
+          if [ "$SKIP_MIGRATIONS" = "true" ]; then echo "SKIP_MIGRATIONS=true - no migrations"; exit 0; fi
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::Set the DIRECT_URL secret (or the variable SKIP_MIGRATIONS=true to run without a database)"
+            exit 1
+          fi
           npx prisma migrate deploy
         env:
           DIRECT_URL: ${{ secrets.DIRECT_URL || secrets.SUPABASE_DIRECT_URL }}
+          SKIP_MIGRATIONS: ${{ vars.SKIP_MIGRATIONS }}
 
   deploy:
     needs: [test, migrate]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -75,7 +115,11 @@ jobs:
           context: backend
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/tonthienthach/study-english-backend:latest
+          # The commit tag is what gets deployed; "latest" is only a convenience.
+          tags: |
+            ghcr.io/tonthienthach/study-english-backend:${{ github.sha }}
+            ghcr.io/tonthienthach/study-english-backend:latest
+          labels: app=study-english
 
       - name: Copy compose files to the VM
         uses: appleboy/scp-action@v0.1.7
@@ -92,14 +136,22 @@ jobs:
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ github.sha }}
         with:
           host: ${{ secrets.ORACLE_HOST }}
           username: ${{ secrets.ORACLE_USER }}
           key: ${{ secrets.ORACLE_SSH_KEY }}
-          envs: GHCR_USER,GHCR_TOKEN
+          envs: GHCR_USER,GHCR_TOKEN,IMAGE_TAG
           script: |
+            set -e
             cd /opt/study-english
+            # Remember the deployed version so a manual "docker compose up" keeps it.
+            touch .env
+            sed -i '/^IMAGE_TAG=/d' .env
+            [ -z "$(tail -c1 .env)" ] || echo >> .env
+            echo "IMAGE_TAG=$IMAGE_TAG" >> .env
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker compose pull
             docker compose up -d --remove-orphans
-            docker image prune -f
+            # Keep a week of images for rollback.
+            docker image prune -af --filter label=app=study-english --filter until=168h

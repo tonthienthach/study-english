@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const MAX_RECORD_SECONDS = 30;
+/** The API rejects anything over 30 s; stop a little earlier so timer drift never crosses it. */
+export const MAX_RECORD_SECONDS = 29;
 
 export interface Recording {
   blob: Blob;
@@ -22,6 +23,7 @@ export function useRecorder() {
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const mountedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clear = useCallback(() => {
@@ -51,6 +53,11 @@ export function useRecorder() {
       setError("Không truy cập được micro. Hãy cho phép quyền micro trong trình duyệt.");
       return;
     }
+    // The user may have left the page while the permission prompt was open.
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     const chunks: Blob[] = [];
     const recorder = new MediaRecorder(stream, { mimeType: pickMimeType() });
     recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
@@ -73,13 +80,14 @@ export function useRecorder() {
     }, 1000);
   }, [clear, stop]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   return { recording, isRecording, seconds, error, start, stop, clear };
 }

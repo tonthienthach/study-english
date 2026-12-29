@@ -22,6 +22,8 @@ export interface WordScore {
 }
 export interface Assessment {
   id: string;
+  referenceText: string;
+  createdAt: string;
   overall: number;
   accuracy: number;
   fluency: number;
@@ -33,7 +35,19 @@ export interface VocabWord {
   term: string;
   meaning: string;
   createdAt: string;
+  /** Spaced-repetition level, 0 = not remembered yet. */
+  box: number;
+  dueAt: string;
 }
+
+/** Messages for errors the API identifies by `code` (several share an HTTP status). */
+const MESSAGES: Record<string, string> = {
+  NO_SPEECH: "Không nghe thấy giọng đọc. Hãy nói to, rõ hơn và ghi lại.",
+  UNDECODABLE_AUDIO: "Không đọc được bản ghi âm. Hãy ghi lại.",
+  DAILY_QUOTA_EXCEEDED: "Bạn đã dùng hết lượt chấm trong 24 giờ qua. Hãy quay lại sau.",
+  DUPLICATE_WORD: "Từ này với nghĩa này đã có trong danh sách.",
+  ASSESSMENT_UNAVAILABLE: "Dịch vụ chấm điểm đang tạm ngưng, thử lại sau.",
+};
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -53,6 +67,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (res.ok) return (await res.json()) as T;
 
   const retry = Number(res.headers.get("retry-after")) || undefined;
+  const body: { code?: string } | null = await res.json().catch(() => null);
+  const known = body?.code && MESSAGES[body.code];
+  if (known) throw new ApiError(known, res.status, retry);
   if (res.status === 401) throw new ApiError("Phiên đăng nhập hết hạn, hãy đăng nhập lại.", 401);
   if (res.status === 429) {
     throw new ApiError(
@@ -77,7 +94,21 @@ export const assessPronunciation = (input: {
     body: JSON.stringify(input),
   });
 
-export const listWords = () => request<VocabWord[]>("/words");
+export const listAssessments = () => request<Assessment[]>("/assessments");
+
+export const WORDS_PAGE_SIZE = 50;
+
+/** Newest first. Pass the id of the last word received to get the next page. */
+export const listWords = (cursor?: string) =>
+  request<VocabWord[]>(`/words?limit=${WORDS_PAGE_SIZE}${cursor ? `&cursor=${cursor}` : ""}`);
 
 export const createWord = (input: { term: string; meaning: string }) =>
   request<VocabWord>("/words", { method: "POST", body: JSON.stringify(input) });
+
+export const listDueWords = () => request<VocabWord[]>("/words/due");
+
+export const reviewWord = (id: string, remembered: boolean) =>
+  request<VocabWord>(`/words/${id}/review`, {
+    method: "POST",
+    body: JSON.stringify({ remembered }),
+  });

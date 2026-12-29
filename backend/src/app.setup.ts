@@ -22,5 +22,8 @@ export function configureApp(app: INestApplication): void {
 
   const origins = parseOrigins(process.env.CORS_ORIGIN);
   // Without CORS_ORIGIN, cross-origin browser calls stay blocked (secure default).
-  if (origins.length > 0) app.enableCors({ origin: origins });
+  if (origins.length > 0) {
+    // Browsers hide Retry-After from cross-origin scripts unless it is exposed.
+    app.enableCors({ origin: origins, exposedHeaders: ['Retry-After'] });
+  }
 }

@@ -1,3 +1,4 @@
+import type { ConnectionOptions } from 'node:tls';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../../../generated/prisma/client.js';
 
@@ -7,13 +8,13 @@ export const PRISMA = Symbol('PRISMA');
 export class PrismaService {
   readonly client: PrismaClient;
 
-  constructor(connectionString: string, useSsl: boolean) {
-    // Managed Postgres (Supabase, Neon) needs TLS but its certificate chain is not in the
-    // system trust store, so certificate verification is relaxed. Keep `sslmode`
-    // out of the URL: pg would let it override this option.
+  /** Keep `sslmode` out of the URL: pg would let it override `ssl`. */
+  constructor(connectionString: string, ssl: ConnectionOptions | false) {
     const adapter = new PrismaPg({
       connectionString,
-      ssl: useSsl ? { rejectUnauthorized: false } : false,
+      ssl,
+      // The adapter drops UTC offsets, so times are only right when the session itself is in UTC.
+      onConnect: (client) => client.query("SET TIME ZONE 'UTC'"),
     });
     this.client = new PrismaClient({ adapter });
   }
@@ -24,14 +25,5 @@ export class PrismaService {
 
   async onModuleDestroy(): Promise<void> {
     await this.client.$disconnect();
-  }
-}
-
-export function isLocalDatabase(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-  } catch {
-    return false;
   }
 }

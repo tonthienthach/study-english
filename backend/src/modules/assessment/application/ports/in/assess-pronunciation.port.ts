@@ -6,6 +6,7 @@ export interface AssessPronunciationCommand {
   mimeType: string;
   referenceText: string;
   locale: string;
+  ownerId: string;
 }
 
 export const ASSESS_PRONUNCIATION_USE_CASE = Symbol('ASSESS_PRONUNCIATION_USE_CASE');

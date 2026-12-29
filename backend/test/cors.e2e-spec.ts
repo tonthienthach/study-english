@@ -34,6 +34,12 @@ describe('CORS (e2e)', () => {
     expect(res.headers['access-control-allow-origin']).toBe('https://app.example.com');
   });
 
+  it('lets the browser read Retry-After', async () => {
+    app = await createApp('https://app.example.com');
+    const res = await request(app.getHttpServer()).get('/').set('Origin', 'https://app.example.com');
+    expect(res.headers['access-control-expose-headers']).toBe('Retry-After');
+  });
+
   it('does not allow an unlisted origin', async () => {
     app = await createApp('https://app.example.com');
 

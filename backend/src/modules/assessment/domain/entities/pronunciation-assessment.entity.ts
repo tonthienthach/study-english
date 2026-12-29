@@ -22,6 +22,7 @@ export interface AssessmentScores {
 export class PronunciationAssessment extends Entity {
   private constructor(
     id: string,
+    public readonly ownerId: string,
     public readonly referenceText: string,
     public readonly locale: string,
     public readonly scores: AssessmentScores,
@@ -33,6 +34,7 @@ export class PronunciationAssessment extends Entity {
   }
 
   static create(input: {
+    ownerId: string;
     referenceText: string;
     locale: string;
     scores: AssessmentScores;
@@ -45,6 +47,7 @@ export class PronunciationAssessment extends Entity {
     ]);
     return new PronunciationAssessment(
       randomUUID(),
+      input.ownerId,
       input.referenceText,
       input.locale,
       input.scores,
@@ -57,6 +60,7 @@ export class PronunciationAssessment extends Entity {
   /** Rebuild a persisted assessment without recomputing anything. */
   static restore(props: {
     id: string;
+    ownerId: string;
     referenceText: string;
     locale: string;
     scores: AssessmentScores;
@@ -66,6 +70,7 @@ export class PronunciationAssessment extends Entity {
   }): PronunciationAssessment {
     return new PronunciationAssessment(
       props.id,
+      props.ownerId,
       props.referenceText,
       props.locale,
       props.scores,

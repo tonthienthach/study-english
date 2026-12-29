@@ -1,10 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import {
-  isLocalDatabase,
-  PRISMA,
-  PrismaService,
-} from './prisma.service.js';
+import { databaseTls } from './database-tls.js';
+import { PRISMA, PrismaService } from './prisma.service.js';
 
 /**
  * Provides PrismaService when DATABASE_URL is set, otherwise `null`.
@@ -18,9 +15,7 @@ import {
       useFactory: (config: ConfigService): PrismaService | null => {
         const url = config.get<string>('DATABASE_URL');
         if (!url) return null;
-        const ssl = config.get<string>('DATABASE_SSL');
-        const useSsl = ssl ? ssl !== 'false' : !isLocalDatabase(url);
-        return new PrismaService(url, useSsl);
+        return new PrismaService(url, databaseTls(url, config.get<string>('DATABASE_SSL')));
       },
       inject: [ConfigService],
     },
